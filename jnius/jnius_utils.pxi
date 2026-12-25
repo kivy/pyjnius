@@ -196,7 +196,7 @@ cdef void check_assignable_from_str(JNIEnv *env, source, target) except *:
 
 cdef dict assignable_from = {}
 cdef int assignable_from_order = 0
-cdef void check_assignable_from(JNIEnv *env, JavaClass jc, signature) except *:
+cdef bint is_assignable_from(JNIEnv *env, JavaClass jc, signature) except -1:
     global assignable_from_order
     cdef jclass cls, clsA, clsB
     cdef jthrowable exc
@@ -217,7 +217,7 @@ cdef void check_assignable_from(JNIEnv *env, JavaClass jc, signature) except *:
 
     # if we have a JavaObject, it's always ok.
     if signature == 'java/lang/Object':
-        return
+        return True
 
     # FIXME Android/libART specific check
     # check_jni.cc crash when calling the IsAssignableFrom with
@@ -225,11 +225,11 @@ cdef void check_assignable_from(JNIEnv *env, JavaClass jc, signature) except *:
     # Because we know it's ok, just return here.
     if signature == 'java/lang/reflect/InvocationHandler' and \
         jc.__javaclass__ == 'org/jnius/NativeInvocationHandler':
-        return
+        return True
 
     # if the signature is a direct match, it's ok too :)
     if jc.__javaclass__ == signature:
-        return
+        return True
 
     # if we already did the test before, use the cache result!
     result = assignable_from.get((jc.__javaclass__, signature), None)
@@ -240,6 +240,7 @@ cdef void check_assignable_from(JNIEnv *env, JavaClass jc, signature) except *:
         s = str_for_c(signature)
         cls = env[0].FindClass(env, s)
         if cls == NULL:
+            env[0].ExceptionClear(env)
             raise JavaException('Unable to found the class for {0!r}'.format(
                 signature))
 
@@ -253,9 +254,14 @@ cdef void check_assignable_from(JNIEnv *env, JavaClass jc, signature) except *:
             env[0].ExceptionDescribe(env)
             env[0].ExceptionClear(env)
 
+        env[0].DeleteLocalRef(env, cls)
         assignable_from[(jc.__javaclass__, signature)] = bool(result)
 
-    if result is False:
+    return result
+
+
+cdef void check_assignable_from(JNIEnv *env, JavaClass jc, signature) except *:
+    if not is_assignable_from(env, jc, signature):
         raise TypeError('Invalid instance of {0!r} passed for a {1!r}'.format(
             jc.__javaclass__, signature))
 
@@ -278,6 +284,7 @@ cdef int calculate_score(sign_args, args, is_varargs=False) except *:
     cdef JavaClass jc
     cdef int args_len = len(args)
     cdef int sign_args_len = len(sign_args)
+    cdef bint assignable = True
 
     if args_len != sign_args_len and not is_varargs:
         # if the number of arguments expected is not the same
@@ -402,16 +409,17 @@ cdef int calculate_score(sign_args, args, is_varargs=False) except *:
                 continue
 
             # if we pass a JavaClass, ensure the definition is matching
-            # XXX FIXME what if we use a subclass or something ?
             if isinstance(arg, JavaClass):
                 jc = arg
                 if jc.__javaclass__ == r:
                     score += 10
                 else:
-                    #try:
-                    #    check_assignable_from(jc, r)
-                    #except:
-                    #    return -1
+                    try:
+                        if not is_assignable_from(get_jnienv(), jc, r):
+                            assignable = False
+                    except JavaException:
+                        # the class can't be looked up, so we can't tell
+                        pass
                     score += 5
                 continue
 
@@ -466,6 +474,11 @@ cdef int calculate_score(sign_args, args, is_varargs=False) except *:
             # it might be the good method but there may be
             # a method with a better signature so we don't
             # change this method score
+
+    if not assignable:
+        # keep this method as a last resort: if nothing else matches, calling
+        # it raises a TypeError that says which argument is wrong
+        return 1
     return score
 
 

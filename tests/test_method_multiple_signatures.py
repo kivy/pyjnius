@@ -62,3 +62,33 @@ class MultipleSignature(unittest.TestCase):
         MultipleMethods = autoclass('org.jnius.MultipleMethods')
         self.assertEqual(MultipleMethods.resolve(
             1, 2 ** 63 - 1, "one"), "resolved one int, one long and a string")
+
+    def test_multiple_methods_interface_arg(self):
+        # init(int, Key) and init(int, Certificate) both take two arguments,
+        # SecretKeySpec only implements Key
+        Cipher = autoclass('javax.crypto.Cipher')
+        SecretKeySpec = autoclass('javax.crypto.spec.SecretKeySpec')
+        cipher = Cipher.getInstance('AES/ECB/PKCS5Padding')
+        key = SecretKeySpec([0] * 16, 'AES')
+
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        encrypted = cipher.doFinal(b'hello')
+        cipher.init(Cipher.DECRYPT_MODE, key)
+        self.assertEqual(bytes(cipher.doFinal(encrypted)), b'hello')
+
+    def test_multiple_constructors_superclass_arg(self):
+        # Scanner has constructors for InputStream, Readable, File, Path...
+        ByteArrayInputStream = autoclass('java.io.ByteArrayInputStream')
+        StringReader = autoclass('java.io.StringReader')
+        Scanner = autoclass('java.util.Scanner')
+        self.assertEqual(Scanner(ByteArrayInputStream(b'hello')).next(), 'hello')
+        self.assertEqual(Scanner(StringReader('hello')).next(), 'hello')
+
+    def test_multiple_methods_not_assignable_scores_last(self):
+        # an int is a better match for int than for double, but a HashSet
+        # can't be passed as a List
+        MultipleMethods = autoclass('org.jnius.MultipleMethods')
+        HashSet = autoclass('java.util.HashSet')
+        self.assertEqual(
+            MultipleMethods.resolveCollection(HashSet(), 1),
+            'resolved one set and a double')
