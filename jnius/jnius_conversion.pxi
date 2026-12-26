@@ -108,7 +108,8 @@ cdef void populate_args(JNIEnv *j_env, tuple definition_args, jvalue *j_args, ar
 
             # array
             elif isinstance(py_arg, (tuple, list)):
-                j_args[index].l = convert_pyarray_to_java(j_env, argtype, py_arg)
+                j_args[index].l = convert_pyarray_to_java(
+                    j_env, get_array_definition(argtype, py_arg), py_arg)
 
             # lambda or function
             elif callable(py_arg):
@@ -530,7 +531,8 @@ cdef jobject convert_python_to_jobject(JNIEnv *j_env, definition, obj) except *:
 
         # array
         elif isinstance(obj, (tuple, list)):
-            return convert_pyarray_to_java(j_env, definition, obj)
+            return convert_pyarray_to_java(
+                j_env, get_array_definition(definition, obj), obj)
 
         else:
             raise JavaException('Invalid python object for this '
@@ -612,6 +614,22 @@ cdef jstring convert_pystr_to_java(JNIEnv *j_env, unicode py_uni) except NULL:
         check_exception(j_env) # raise error as JavaException
     return j_str
 
+cdef get_array_definition(definition, pyarray):
+    if definition == 'Ljava/lang/Object;' and len(pyarray) > 0:
+        # then the method will accept any array type as param
+        # let's be as precise as we can
+        conversions = {
+            int: 'I',
+            bool: 'Z',
+            float: 'F',
+            bytes: 'B',
+            str: 'Ljava/lang/String;',
+        }
+        for _type, override in conversions.items():
+            if isinstance(pyarray[0], _type):
+                return override
+    return definition
+
 cdef jobject convert_pyarray_to_java(JNIEnv *j_env, definition, pyarray) except *:
     cdef jobject ret = NULL
     cdef jobject nested = NULL
@@ -633,21 +651,6 @@ cdef jobject convert_pyarray_to_java(JNIEnv *j_env, definition, pyarray) except 
     cdef JavaClass jc
 
     cdef ByteArray a_bytes
-
-    if definition == 'Ljava/lang/Object;' and len(pyarray) > 0:
-        # then the method will accept any array type as param
-        # let's be as precise as we can
-        conversions = {
-            int: 'I',
-            bool: 'Z',
-            float: 'F',
-            bytes: 'B',
-            str: 'Ljava/lang/String;',
-        }
-        for _type, override in conversions.items():
-            if isinstance(pyarray[0], _type):
-                definition = override
-                break
 
     if definition == 'Z':
         ret = j_env[0].NewBooleanArray(j_env, array_size)
@@ -750,8 +753,17 @@ cdef jobject convert_pyarray_to_java(JNIEnv *j_env, definition, pyarray) except 
             # ...and it's really weird
             elif isinstance(arg, (tuple, list)):
                 nested = convert_pyarray_to_java(
-                    j_env, definition, arg
+                    j_env, get_array_definition(definition, arg), arg
                 )
+                j_env[0].SetObjectArrayElement(
+                    j_env, <jobjectArray>ret, i, nested
+                )
+                j_env[0].DeleteLocalRef(j_env, nested)
+
+            # box numbers, an Object[] can't hold them otherwise
+            elif isinstance(arg, (int, float)) and \
+                    definition == 'Ljava/lang/Object;':
+                nested = convert_python_to_jobject(j_env, definition, arg)
                 j_env[0].SetObjectArrayElement(
                     j_env, <jobjectArray>ret, i, nested
                 )
