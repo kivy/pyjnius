@@ -371,9 +371,15 @@ cdef int calculate_score(sign_args, args, is_varargs=False) except *:
                 score += 10
                 continue
 
-            # Python ints are boxed as java.lang.Integer by populate_args.
-            if r == 'java/lang/Integer' and isinstance(arg, int):
+            # Python bools are boxed as java.lang.Boolean by populate_args.
+            if r == 'java/lang/Boolean' and isinstance(arg, bool):
                 score += 10
+                continue
+
+            # Python ints are boxed as java.lang.Integer by populate_args.
+            # A bool is an int too, but fits a java.lang.Boolean better.
+            if r == 'java/lang/Integer' and isinstance(arg, int):
+                score += 5 if isinstance(arg, bool) else 10
                 continue
 
             # if it's a generic object, accept python string, or any java

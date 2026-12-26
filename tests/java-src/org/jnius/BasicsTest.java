@@ -56,6 +56,8 @@ public class BasicsTest {
 	public double fieldD = 1.23456789;
 	public String fieldString = new String("hello \uD83C\uDF0E!");
 
+	public Boolean fieldSetBoolean;
+
 	public boolean fieldSetZ;
 	public byte fieldSetB;
 	public char fieldSetC;
@@ -145,6 +147,14 @@ public class BasicsTest {
 		return (x[0].equals("hello") && x[1].equals("\uD83C\uDF0E"));
 	}
 
+	public String methodParamsObjectType(Object x) {
+		return x.getClass().getName();
+	}
+
+	public String methodParamsNumberType(Number x) {
+		return x.getClass().getName();
+	}
+
 	public boolean methodParamsObject(Object x) {
 		return true;
 	}
@@ -155,6 +165,10 @@ public class BasicsTest {
 
 	public int methodOverloaded(Object target, Integer count) {
 		return count.intValue();
+	}
+
+	public int methodOverloaded(Object target, Boolean flag) {
+		return flag ? -2 : -3;
 	}
 
 	public Object methodReturnStrings() {

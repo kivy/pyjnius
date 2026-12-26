@@ -23,10 +23,7 @@ class ArrayListTest(unittest.TestCase):
         for arg in args:
             alist.add(arg)
         for idx, arg in enumerate(args):
-            if isinstance(arg, bool):
-                self.assertEqual(str(alist[idx]), str(int(arg)))
-            else:
-                self.assertEqual(str(alist[idx]), str(arg))
+            self.assertEqual(str(alist[idx]), str(arg))
         self.assertEqual(len(args), len(alist))
 
     def test_out_of_bounds_get_raises_index_error(self):

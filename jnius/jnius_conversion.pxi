@@ -61,6 +61,14 @@ cdef void populate_args(JNIEnv *j_env, tuple definition_args, jvalue *j_args, ar
             if py_arg is None:
                 j_args[index].l = NULL
 
+            # bool is a subclass of int, so check it first
+            elif isinstance(py_arg, bool) and argtype not in (
+                    'Ljava/lang/Integer;', 'Ljava/lang/Number;'):
+                j_args[index].l = convert_python_to_jobject(
+                    j_env, 'Ljava/lang/Boolean;', py_arg
+                )
+                check_assignable_from_str(j_env, 'java/lang/Boolean', argtype[1:-1])
+
             # numeric types
             elif isinstance(py_arg, int):
                 j_args[index].l = convert_python_to_jobject(
@@ -211,7 +219,7 @@ cdef convert_jobject_to_python(JNIEnv *j_env, definition, jobject j_object):
     if r == 'java/lang/Boolean':
         retclass = j_env[0].GetObjectClass(j_env, j_object)
         retmeth = j_env[0].GetMethodID(j_env, retclass, 'booleanValue', '()Z')
-        return j_env[0].CallBooleanMethod(j_env, j_object, retmeth)
+        return bool(j_env[0].CallBooleanMethod(j_env, j_object, retmeth))
     if r == 'java/lang/Byte':
         retclass = j_env[0].GetObjectClass(j_env, j_object)
         retmeth = j_env[0].GetMethodID(j_env, retclass, 'byteValue', '()B')
@@ -477,6 +485,13 @@ cdef jobject convert_python_to_jobject(JNIEnv *j_env, definition, obj) except *:
         # string types
         elif isinstance(obj, base_string) and jstringy_arg(definition):
             return convert_pystr_to_java(j_env, to_unicode(obj))
+
+        # bool is a subclass of int, so check it first
+        elif isinstance(obj, bool) and \
+                definition in (
+                    'Ljava/lang/Boolean;',
+                    'Ljava/lang/Object;'):
+            return convert_python_to_jobject(j_env, 'Z', obj)
 
         # numeric types
         elif isinstance(obj, int) and \
