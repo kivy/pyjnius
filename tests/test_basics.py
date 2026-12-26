@@ -49,6 +49,35 @@ class BasicsTest(unittest.TestCase):
         self.assertEqual(test.methodOverloaded('target', Integer(7)), 7)
         self.assertEqual(test.methodOverloaded('target', 7), 7)
 
+    def test_overloaded_method_with_boxed_boolean(self):
+        test = autoclass('org.jnius.BasicsTest')()
+
+        self.assertEqual(test.methodOverloaded('target', True), -2)
+        self.assertEqual(test.methodOverloaded('target', False), -3)
+
+    def test_bool_as_java_boolean(self):
+        test = autoclass('org.jnius.BasicsTest')()
+        Boolean = autoclass('java.lang.Boolean')
+
+        self.assertEqual(
+            test.methodParamsObjectType(True), 'java.lang.Boolean')
+        self.assertEqual(
+            test.methodParamsObjectType(1), 'java.lang.Integer')
+        self.assertEqual(Boolean('true').compareTo(True), 0)
+
+        # a number parameter still takes a bool
+        self.assertEqual(
+            test.methodParamsNumberType(True), 'java.lang.Integer')
+
+        test.fieldSetBoolean = True
+        self.assertIs(test.fieldSetBoolean, True)
+
+    def test_java_boolean_as_bool(self):
+        Boolean = autoclass('java.lang.Boolean')
+
+        self.assertIs(Boolean.TRUE, True)
+        self.assertIs(Boolean.valueOf('false'), False)
+
     def test_instance_fields(self):
         test = autoclass('org.jnius.BasicsTest')()
         self.assertEqual(test.fieldZ, True)
